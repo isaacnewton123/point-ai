@@ -70,6 +70,7 @@ export type ToolContext = {
   isGroup: boolean
   formBaseUrl: string
   formSecret: string
+  botNumbers?: Set<string>
   ingatkanDiGrup?: (opsi: IngatkanGrupInput) => Promise<{ ok: boolean; pesan: string }>
   db?: DbRepo
 }
@@ -133,21 +134,30 @@ async function handleDetailAnggota(args: Record<string, unknown>, ctx: ToolConte
 
 async function selesaikanTargetNomor(args: Record<string, unknown>, ctx: ToolContext, db: DbRepo) {
   if (!ctx.isAdmin || typeof args.nomor_target !== 'string' || !args.nomor_target.trim()) {
-    return ctx.senderNomor
+    return { nomor: ctx.senderNomor, ambigu: false }
   }
-  const norm = normalisasiNomor(args.nomor_target)
-  if (norm) return norm
-  const lid = kandidatWaId(args.nomor_target)
-  return lid ? db.cariNomorDariWaId(ctx.pool, lid) : null
+  const mentah = args.nomor_target.trim()
+  const norm = normalisasiNomor(mentah)
+  if (norm) return { nomor: norm, ambigu: false }
+  const lid = kandidatWaId(mentah)
+  if (lid) return { nomor: await db.cariNomorDariWaId(ctx.pool, lid), ambigu: false }
+  const cocok = await db.cariAnggota(ctx.pool, mentah, 3)
+  if (cocok.length === 1) return { nomor: cocok[0].nomor, ambigu: false }
+  return { nomor: null, ambigu: cocok.length > 1 }
 }
 
 async function handleSimpanDataDiri(args: Record<string, unknown>, ctx: ToolContext, db: DbRepo) {
-  const targetNomor = await selesaikanTargetNomor(args, ctx, db)
-  if (!targetNomor) {
-    return JSON.stringify({
-      ok: false,
-      alasan: ctx.senderNomor ? 'Format nomor_target tidak valid.' : 'Nomor WhatsApp pengirim tidak terbaca.',
-    })
+  const target = await selesaikanTargetNomor(args, ctx, db)
+  if (!target.nomor) {
+    const alasan = target.ambigu
+      ? 'Nama target cocok ke lebih dari satu anggota. Sebutkan nomor WA atau nama lengkapnya.'
+      : ctx.senderNomor
+        ? 'Target anggota tidak ditemukan atau format nomor_target tidak valid.'
+        : 'Nomor WhatsApp pengirim tidak terbaca.'
+    return JSON.stringify({ ok: false, alasan })
+  }
+  if (ctx.botNumbers?.has(target.nomor)) {
+    return JSON.stringify({ ok: false, alasan: 'Nomor bot tidak bisa disimpan sebagai data anggota.' })
   }
   const isian: Partial<Record<KolomWajib, string>> = {}
   const ditolak: Record<string, string> = {}
@@ -161,10 +171,12 @@ async function handleSimpanDataDiri(args: Record<string, unknown>, ctx: ToolCont
   if (Object.keys(isian).length === 0) {
     return JSON.stringify({ ok: false, ditolak, alasan: Object.keys(ditolak).length > 0 ? 'Semua isian belum valid.' : 'Tidak ada data dikirimkan.' })
   }
-  const sesudah = await db.simpanDataAnggota(ctx.pool, targetNomor, isian, {
-    timpa: false, namaKontak: targetNomor === ctx.senderNomor ? ctx.senderNama : undefined,
+  const bolehTimpa = ctx.isAdmin && args.timpa === true
+  const sesudah = await db.simpanDataAnggota(ctx.pool, target.nomor, isian, {
+    timpa: bolehTimpa,
+    namaKontak: target.nomor === ctx.senderNomor ? ctx.senderNama : undefined,
   })
-  return JSON.stringify({ ok: true, tersimpan: Object.keys(isian), ditolak, anggota: ringkasBaris(sesudah) })
+  return JSON.stringify({ ok: true, ditimpa: bolehTimpa, tersimpan: Object.keys(isian), ditolak, anggota: ringkasBaris(sesudah) })
 }
 
 async function handlePendaftarAksi(
@@ -187,8 +199,8 @@ async function handleIngatkanDiGrup(args: Record<string, unknown>, ctx: ToolCont
   if (!ctx.isAdmin) {
     return JSON.stringify({ ok: false, alasan: 'Hanya pengurus/admin grup yang dapat mengirim pengingat ke grup.' })
   }
-  if (!ctx.ingatkanDiGrup) return JSON.stringify({ ok: false, alasan: 'Fitur pengingat grup tidak aktif pada mode saat ini (web-only).' })
-  const limit = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 30)) : 10
+  if (!ctx.ingatkanDiGrup) return JSON.stringify({ ok: false, alasan: 'Fitur pengingat grup tidak aktif pada mode saat ini.' })
+  const limit = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 5)) : 3
   const filter = args.filter === 'sebagian' || args.filter === 'kosong_total' ? args.filter : 'semua'
   return JSON.stringify(await ctx.ingatkanDiGrup({ grupJid: ctx.isGroup ? (ctx.chatKey ?? null) : null, limit, filter }))
 }

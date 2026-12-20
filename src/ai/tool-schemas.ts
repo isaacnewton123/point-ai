@@ -4,7 +4,7 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'ringkasan_anggota',
       description:
-        'Mengambil ringkasan jumlah anggota di database: total anggota, yang aktif di grup, status LENGKAP vs DATA_KURANG vs NON_AKTIF, serta jumlah kekurangan per kolom.',
+        'Mengambil ringkasan jumlah anggota komunitas POINT: total anggota tercatat, anggota aktif di grup, jumlah yang lengkap vs belum lengkap vs non-aktif, serta kekurangan per data.',
       parameters: {
         type: 'object',
         properties: {},
@@ -17,7 +17,7 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'daftar_belum_lengkap',
       description:
-        'Mengambil daftar anggota aktif di grup yang datanya masih kurang beserta kolom apa saja yang kurang.',
+        'Mengambil daftar anggota aktif di grup yang datanya masih kurang beserta bagian apa saja yang masih kosong.',
       parameters: {
         type: 'object',
         properties: {
@@ -25,7 +25,7 @@ export const TOOL_DEFINITIONS = [
             type: 'string',
             enum: ['semua', 'sebagian', 'kosong_total'],
             description:
-              'semua = seluruh anggota yang belum lengkap; sebagian = baru terisi sebagian (kurang 1-4 kolom); kosong_total = belum ada data sama sekali (kurang 5 kolom).',
+              'semua = seluruh anggota yang belum lengkap; sebagian = baru terisi sebagian; kosong_total = belum ada data sama sekali.',
           },
         },
         required: [],
@@ -60,7 +60,7 @@ export const TOOL_DEFINITIONS = [
         properties: {
           nomor_atau_nama: {
             type: 'string',
-            description: 'Nomor telepon/WA, tag @mention (misal @5205684944979 atau ...@lid), atau nama anggota.',
+            description: 'Nomor telepon/WA, tag @mention, atau nama anggota.',
           },
         },
         required: ['nomor_atau_nama'],
@@ -89,7 +89,7 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'simpan_data_diri',
       description:
-        'Menyimpan atau melengkapi data anggota ke database (hanya mengisi kolom yang masih kosong, atau memperbarui jika diizinkan). Validasi dilakukan otomatis per kolom.',
+        'Menyimpan, melengkapi, atau (khusus pengurus/admin) mengoreksi data anggota yang sudah ada. Validasi format (termasuk plat kendaraan Indonesia dan tanggal lahir) berjalan otomatis.',
       parameters: {
         type: 'object',
         properties: {
@@ -99,7 +99,7 @@ export const TOOL_DEFINITIONS = [
             description: 'Tanggal lahir, misalnya 1990-05-12 atau 12 Mei 1990.',
           },
           alamat: { type: 'string', description: 'Alamat lengkap tempat tinggal.' },
-          plat: { type: 'string', description: 'Nomor plat kendaraan, misalnya T 1590 BE.' },
+          plat: { type: 'string', description: 'Nomor plat kendaraan Indonesia yang valid, misalnya T 1590 BE.' },
           tipe_warna_unit: {
             type: 'string',
             description: 'Tipe/merk dan warna kendaraan, misalnya Honda Brio Putih.',
@@ -107,7 +107,12 @@ export const TOOL_DEFINITIONS = [
           nomor_target: {
             type: 'string',
             description:
-              'Opsional, khusus pengurus/admin untuk mengisikan data anggota lain. Untuk anggota biasa otomatis memakai nomor pengirim sendiri.',
+              'Opsional, khusus pengurus/admin untuk mengisi atau mengoreksi data anggota lain (pakai nomor HP, @mention, atau nama yang jelas).',
+          },
+          timpa: {
+            type: 'boolean',
+            description:
+              'Opsional, khusus pengurus/admin: set true saat mengoreksi/memperbarui data anggota yang sebelumnya sudah terisi tapi keliru.',
           },
         },
         required: [],
@@ -118,8 +123,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'buat_link_formulir',
-      description:
-        'Mengambil tautan formulir pendaftaran anggota baru POINT di website resmi.',
+      description: 'Mengambil tautan formulir pendaftaran anggota resmi POINT di website.',
       parameters: { type: 'object', properties: {}, required: [] },
     },
   },
@@ -127,8 +131,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'daftar_pendaftar',
-      description:
-        'Melihat daftar calon anggota yang sudah mengisi formulir pendaftaran di website (tabel antrean pendaftar).',
+      description: 'Melihat daftar calon anggota yang sudah mengisi formulir pendaftaran di website.',
       parameters: {
         type: 'object',
         properties: {
@@ -147,7 +150,7 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'setujui_pendaftar',
       description:
-        'KHUSUS PENGURUS/ADMIN: menyetujui pendaftar dari formulir website dan memindahkan datanya ke tabel resmi anggota.',
+        'KHUSUS PENGURUS/ADMIN: menyetujui pendaftar dari formulir website dan memasukkannya ke daftar anggota resmi.',
       parameters: {
         type: 'object',
         properties: {
@@ -161,8 +164,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'tolak_pendaftar',
-      description:
-        'KHUSUS PENGURUS/ADMIN: menandai pendaftar dari formulir website sebagai ditolak.',
+      description: 'KHUSUS PENGURUS/ADMIN: menandai pendaftar dari formulir website sebagai ditolak.',
       parameters: {
         type: 'object',
         properties: {
@@ -177,7 +179,7 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'struktur_organisasi',
       description:
-        'Mengambil daftar resmi struktur organisasi/pengurus komunitas POINT (Ketua Umum, Wakil Ketua, Sekretaris, Bendahara, Multimedia, URC) beserta nama, nomor WA, dan tugasnya.',
+        'Mengambil daftar resmi struktur organisasi/pengurus komunitas POINT beserta nama, nomor WA, dan tugasnya.',
       parameters: { type: 'object', properties: {}, required: [] },
     },
   },
@@ -186,18 +188,18 @@ export const TOOL_DEFINITIONS = [
     function: {
       name: 'ingatkan_di_grup',
       description:
-        'KHUSUS PENGURUS/ADMIN: mengirim 1 pesan pengingat di grup WhatsApp dengan @mention anggota yang datanya masih kurang beserta link formulir resmi (aman, tanpa japri keluar/cold DM).',
+        'KHUSUS PENGURUS/ADMIN: mengirim satu pesan pengingat santai di grup WhatsApp untuk beberapa anggota yang datanya masih kurang (dibatasi aman agar tidak spam mention).',
       parameters: {
         type: 'object',
         properties: {
           limit: {
             type: 'number',
-            description: 'Maksimal jumlah anggota yang di-tag pada pengingat kali ini (default 10, maksimal 30).',
+            description: 'Maksimal jumlah anggota yang diingatkan kali ini (default 3, maksimal 5 agar aman).',
           },
           filter: {
             type: 'string',
             enum: ['semua', 'sebagian', 'kosong_total'],
-            description: 'Filter anggota kurang data: semua, sebagian (kurang 1-4 kolom), atau kosong_total.',
+            description: 'Filter anggota kurang data: semua, sebagian, atau kosong_total.',
           },
         },
         required: [],

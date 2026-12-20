@@ -4,11 +4,12 @@ import { buatPengumumanKeluar, buatSambutanMasuk, jawabPesan, type AiDeps } from
 import type { AppConfig } from '../config'
 import { catatPesan, tandaiKeluarGrup, tandaiMasukGrup, type PoolDb } from '../db'
 import type { KolomWajib } from '../validasi'
-import { AntreanChat, kirimSepertiManusia } from './human'
+import { AntreanChat, kirimSepertiManusia, type PenjagaRateLimit } from './human'
 import {
   bersihkanJidUser,
   cekAdminGrup,
   ekstrakIsiPesan,
+  jidKeNomorLangsung,
   muatMetadataGrup,
   selesaikanNomorPeserta,
   type IsiPesan,
@@ -23,9 +24,39 @@ export type HandlerDeps = {
   aiDepsBase: AiDeps
   aiDepsAktif: AiDeps
   antreanChat: AntreanChat
+  rateLimit: PenjagaRateLimit
+  siapSejakMs: number
 }
 
 const SEMUA_WAJIB: KolomWajib[] = ['nama_lengkap', 'tanggal_lahir', 'alamat', 'plat', 'tipe_warna_unit']
+const TOLERANSI_PESAN_LAMA_MS = 15_000
+const JEDA_SIAP_AWAL_MS = 4_000
+
+export function apakahNomorBot(
+  nomor: string | null,
+  jid: string | null | undefined,
+  aktif: WASocket,
+  config: AppConfig,
+): boolean {
+  if (nomor && config.botNumbers.has(nomor)) return true
+  const botNomor = jidKeNomorLangsung(aktif.user?.id)
+  if (nomor && botNomor && nomor === botNomor) return true
+  const target = bersihkanJidUser(jid)
+  if (!target) return false
+  return target === bersihkanJidUser(aktif.user?.id) || target === bersihkanJidUser(aktif.user?.lid)
+}
+
+function ambilTimestampPesanMs(msg: WAMessage): number | null {
+  const raw = msg.messageTimestamp
+  if (raw === null || raw === undefined) return null
+  if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000
+  if (typeof raw === 'bigint') return Number(raw) * 1000
+  if (typeof raw === 'object' && 'toNumber' in raw && typeof raw.toNumber === 'function') {
+    const val = raw.toNumber()
+    return val > 1e12 ? val : val * 1000
+  }
+  return null
+}
 
 async function prosesPesertaKeluar(
   deps: HandlerDeps,
@@ -37,7 +68,13 @@ async function prosesPesertaKeluar(
   const identitas = nomor ?? bersihJid
   const nama = anggota?.nama_lengkap ?? anggota?.nama_kontak ?? null
   const teks = await buatPengumumanKeluar({ nomor: identitas, nama }, deps.aiDepsBase)
-  const msgId = await kirimSepertiManusia(deps.aktif, { jid: grupJid, teks, mentions: [bersihJid] })
+  const msgId = await kirimSepertiManusia(deps.aktif, {
+    jid: grupJid,
+    teks,
+    mentions: [bersihJid],
+    rateLimit: deps.rateLimit,
+  })
+  if (!msgId) return
   await catatPesan(deps.pool, {
     chatKey: grupJid,
     arah: 'keluar',
@@ -45,12 +82,6 @@ async function prosesPesertaKeluar(
     isi: teks,
     waMessageId: msgId ?? `keluar-${randomUUID()}`,
   })
-}
-
-function apakahJidBot(jid: string, aktif: WASocket): boolean {
-  const target = bersihkanJidUser(jid)
-  if (!target) return false
-  return target === bersihkanJidUser(aktif.user?.id) || target === bersihkanJidUser(aktif.user?.lid)
 }
 
 async function prosesPesertaMasuk(
@@ -81,7 +112,13 @@ async function prosesPesertaMasuk(
     },
     deps.aiDepsBase,
   )
-  const msgId = await kirimSepertiManusia(deps.aktif, { jid: grupJid, teks, mentions: [bersihJid] })
+  const msgId = await kirimSepertiManusia(deps.aktif, {
+    jid: grupJid,
+    teks,
+    mentions: [bersihJid],
+    rateLimit: deps.rateLimit,
+  })
+  if (!msgId) return
   await catatPesan(deps.pool, {
     chatKey: grupJid,
     arah: 'keluar',
@@ -97,6 +134,7 @@ export async function tanganiPerubahanPeserta(
 ): Promise<void> {
   if (deps.config.grupJid && ev.id !== deps.config.grupJid) return
   if (ev.action !== 'add' && ev.action !== 'remove') return
+  if (Date.now() < deps.siapSejakMs + JEDA_SIAP_AWAL_MS) return
 
   await deps.antreanChat.jalankan(ev.id, async () => {
     await muatMetadataGrup(deps.aktif, deps.state, ev.id, true)
@@ -104,8 +142,8 @@ export async function tanganiPerubahanPeserta(
       const rawId = typeof peserta === 'string' ? peserta : peserta.id
       const altJid = typeof peserta === 'string' ? null : (peserta.phoneNumber ?? null)
       const bersihJid = bersihkanJidUser(rawId) ?? rawId
-      if (apakahJidBot(bersihJid, deps.aktif)) continue
       const nomor = await selesaikanNomorPeserta(deps.aktif, deps.state, bersihJid, altJid, ev.id, deps.pool)
+      if (apakahNomorBot(nomor, bersihJid, deps.aktif, deps.config)) continue
       if (ev.action === 'remove') await prosesPesertaKeluar(deps, ev.id, bersihJid, nomor)
       else await prosesPesertaMasuk(deps, ev.id, bersihJid, nomor)
     }
@@ -139,37 +177,36 @@ function apakahBotDipanggil(isi: IsiPesan, aktif: WASocket): { dipanggil: boolea
   return { dipanggil: diMeta || balasKeBot || diTeks, hapusTag }
 }
 
-async function siapkanBalasan(
+async function kirimBalasanMasuk(
   deps: HandlerDeps,
   opsi: {
-    isi: IsiPesan
-    teksBersih: string
-    chatKey: string
-    senderNomor: string | null
-    senderNama: string | null
-    isAdmin: boolean
+    msg: WAMessage
+    jid: string
     isGroup: boolean
-    grupNama: string | null
+    pengirimJid: string
+    chatKey: string
+    teksBersih: string
+    balasan: string
   },
-): Promise<string> {
-  if (!opsi.teksBersih) {
-    const link = `${deps.config.formBaseUrl}/formulir`
-    return opsi.isi.jenis === 'teks'
-      ? 'Halo! Ada yang bisa saya bantu soal data anggota POINT?'
-      : `Maaf, saya baru bisa baca pesan teks nih. Kalau mau kirim data, langsung ketik aja di sini atau isi lewat formulir: ${link}`
-  }
-  return jawabPesan(
-    {
-      chatKey: opsi.chatKey,
-      teks: opsi.teksBersih,
-      senderNomor: opsi.senderNomor,
-      senderNama: opsi.senderNama,
-      isAdmin: opsi.isAdmin,
-      isGroup: opsi.isGroup,
-      grupNama: opsi.grupNama,
-    },
-    deps.aiDepsAktif,
-  )
+): Promise<void> {
+  const outId = await kirimSepertiManusia(deps.aktif, {
+    jid: opsi.jid,
+    teks: opsi.balasan,
+    panjangMasuk: opsi.teksBersih.length,
+    mentions: opsi.isGroup && opsi.pengirimJid ? [opsi.pengirimJid] : undefined,
+    quoted: opsi.isGroup ? opsi.msg : undefined,
+    readKey: opsi.msg.key,
+    rateLimit: deps.rateLimit,
+  })
+  if (!outId) return
+  console.log(`[WA] Balasan terkirim ke ${opsi.chatKey} (${opsi.balasan.length} karakter)`)
+  await catatPesan(deps.pool, {
+    chatKey: opsi.chatKey,
+    arah: 'keluar',
+    jenis: 'teks',
+    isi: opsi.balasan,
+    waMessageId: outId,
+  })
 }
 
 async function prosesPesanMasuk(
@@ -190,6 +227,7 @@ async function prosesPesanMasuk(
     isGroup ? jid : null,
     deps.pool,
   )
+  if (apakahNomorBot(senderNomor, pengirimJid, deps.aktif, deps.config)) return
 
   const meta = isGroup ? await muatMetadataGrup(deps.aktif, deps.state, jid) : null
   const isAdmin =
@@ -197,24 +235,21 @@ async function prosesPesanMasuk(
     (isGroup && cekAdminGrup(meta, pengirimJid, senderNomor))
 
   const chatKey = isGroup ? jid : (senderNomor ?? jid)
+  const teksBersih = hapusTag(isi.teks ?? '')
   const baruMasuk = await catatPesan(deps.pool, {
-    chatKey, arah: 'masuk', jenis: isi.jenis, isi: isi.teks, waMessageId: msg.key.id ?? `in-${randomUUID()}`,
+    chatKey, arah: 'masuk', jenis: isi.jenis, isi: teksBersih || isi.teks, waMessageId: msg.key.id ?? `in-${randomUUID()}`,
   })
   if (!baruMasuk) return
-  console.log(`[WA] Pesan masuk (${isGroup ? 'grup' : 'DM'}) dari ${senderNomor ?? pengirimJid}: "${(isi.teks ?? isi.jenis).slice(0, 60)}"`)
+  console.log(`[WA] Pesan masuk (${isGroup ? 'grup' : 'DM'}) dari ${senderNomor ?? pengirimJid}: "${(teksBersih || isi.jenis).slice(0, 60)}"`)
 
-  const balasan = await siapkanBalasan(deps, {
-    isi, teksBersih: hapusTag(isi.teks ?? ''), chatKey, senderNomor,
-    senderNama: msg.pushName?.trim() || null, isAdmin, isGroup, grupNama: meta?.subject ?? null,
-  })
-  const outId = await kirimSepertiManusia(deps.aktif, {
-    jid, teks: balasan, mentions: isGroup && pengirimJid ? [pengirimJid] : undefined,
-    quoted: isGroup ? msg : undefined, readKey: msg.key,
-  })
-  console.log(`[WA] Balasan terkirim ke ${chatKey} (${balasan.length} karakter)`)
-  await catatPesan(deps.pool, {
-    chatKey, arah: 'keluar', jenis: 'teks', isi: balasan, waMessageId: outId ?? `out-${randomUUID()}`,
-  })
+  const balasan = await jawabPesan(
+    {
+      chatKey, teks: teksBersih, jenisPesan: isi.jenis, senderNomor,
+      senderNama: msg.pushName?.trim() || null, isAdmin, isGroup, grupNama: meta?.subject ?? null,
+    },
+    deps.aiDepsAktif,
+  )
+  await kirimBalasanMasuk(deps, { msg, jid, isGroup, pengirimJid, chatKey, teksBersih, balasan })
 }
 
 export async function tanganiPesanUpsert(
@@ -226,6 +261,9 @@ export async function tanganiPesanUpsert(
     const jid = msg.key?.remoteJid
     if (!jid || msg.key.fromMe) continue
     if (jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue
+
+    const tsMs = ambilTimestampPesanMs(msg)
+    if (tsMs !== null && tsMs < deps.siapSejakMs - TOLERANSI_PESAN_LAMA_MS) continue
 
     const isGroup = jid.endsWith('@g.us')
     if (isGroup && deps.config.grupJid && jid !== deps.config.grupJid) continue

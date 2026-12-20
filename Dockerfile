@@ -1,4 +1,4 @@
-FROM oven/bun:1-slim
+FROM oven/bun:1.3.14-slim
 
 WORKDIR /app
 
@@ -8,7 +8,9 @@ RUN bun install --frozen-lockfile --production
 COPY tsconfig.json ./
 COPY src ./src
 
-RUN mkdir -p /app/auth
+RUN mkdir -p /app/auth && chown -R bun:bun /app
+
+USER bun
 
 ENV NODE_ENV=production
 ENV TZ=Asia/Jakarta

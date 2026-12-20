@@ -3,5 +3,10 @@ auth
 .env
 .env.*
 .git
+.agents
 test
 *.log
+*.xlsx
+*.xls
+*.csv
+backups

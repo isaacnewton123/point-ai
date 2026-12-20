@@ -1,8 +1,32 @@
 services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: point-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-point_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-point_ai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - point_ai_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-point_ai} -d ${POSTGRES_DB:-point_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   point-ai:
     build: .
     container_name: point-ai
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file:
       - .env
     ports:
@@ -14,3 +38,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  point_ai_pgdata:

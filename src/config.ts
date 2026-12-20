@@ -5,6 +5,8 @@ import { normalisasiNomor } from './validasi'
 
 let envSudahDimuat = false
 
+const DEFAULT_BOT_NUMBERS = ['+6285880369703']
+
 function muatFileEnv(jalur: string): void {
   if (!existsSync(jalur)) return
   const isi = readFileSync(jalur, 'utf8')
@@ -43,6 +45,15 @@ export function envWajib(nama: string): string {
   return nilai
 }
 
+function parseDaftarNomor(mentah: string | undefined, bawaan: string[] = []): Set<string> {
+  const hasil = new Set<string>(bawaan)
+  for (const item of (mentah ?? '').split(',')) {
+    const norm = normalisasiNomor(item)
+    if (norm) hasil.add(norm)
+  }
+  return hasil
+}
+
 export type AppConfig = {
   port: number
   databaseUrl: string
@@ -52,9 +63,9 @@ export type AppConfig = {
   formBaseUrl: string
   formSecret: string
   adminNumbers: Set<string>
+  botNumbers: Set<string>
   grupJid: string | null
-  jedaKirimDetik: number
-  maxJapriHarian: number
+  chatRiwayatJam: number
   webOnly: boolean
 }
 
@@ -62,20 +73,15 @@ export function getConfig(): AppConfig {
   muatEnvSekali()
   const databaseUrl = envWajib('DATABASE_URL')
   const nvidiaApiKey = envWajib('NVIDIA_API_KEY')
-  const rawAdmins = process.env.ADMIN_NUMBERS ?? ''
-  const adminNumbers = new Set<string>()
-  for (const item of rawAdmins.split(',')) {
-    const norm = normalisasiNomor(item)
-    if (norm) adminNumbers.add(norm)
-  }
+  const adminNumbers = parseDaftarNomor(process.env.ADMIN_NUMBERS)
+  const botNumbers = parseDaftarNomor(process.env.BOT_NUMBERS ?? process.env.BOT_NUMBER, DEFAULT_BOT_NUMBERS)
 
   const secret =
     process.env.FORM_SECRET?.trim() ||
     createHash('sha256').update(`point-ai:${databaseUrl}`).digest('hex')
 
-  const jedaRaw = Number(process.env.JEDA_KIRIM_DETIK ?? 180)
-  const maxJapriRaw = Number(process.env.MAX_JAPRI_HARIAN ?? 15)
   const portRaw = Number(process.env.PORT ?? 3000)
+  const riwayatJamRaw = Number(process.env.CHAT_RIWAYAT_JAM ?? 4)
 
   return {
     port: Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 3000,
@@ -87,9 +93,9 @@ export function getConfig(): AppConfig {
     formBaseUrl: (process.env.FORM_BASE_URL?.trim() || 'https://point-karawang.netlify.app').replace(/\/+$/, ''),
     formSecret: secret,
     adminNumbers,
+    botNumbers,
     grupJid: process.env.GRUP_JID?.trim() || null,
-    jedaKirimDetik: Number.isFinite(jedaRaw) && jedaRaw >= 0 ? jedaRaw : 180,
-    maxJapriHarian: Number.isFinite(maxJapriRaw) && maxJapriRaw > 0 ? maxJapriRaw : 15,
+    chatRiwayatJam: Number.isFinite(riwayatJamRaw) && riwayatJamRaw > 0 ? riwayatJamRaw : 4,
     webOnly: process.argv.includes('--web-only') || process.env.DISABLE_WA === '1',
   }
 }

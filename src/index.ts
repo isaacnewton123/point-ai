@@ -10,11 +10,13 @@ let wa: WaController | null = null
 const app = buatServer({
   pool,
   formBaseUrl: config.formBaseUrl,
+  formSecret: config.formSecret,
+  botNumbers: config.botNumbers,
   getWaStatus: () => wa?.status() ?? (config.webOnly ? 'web_only' : 'starting'),
 })
 
 app.listen(config.port)
-console.log(`[Server] Health API berjalan di http://localhost:${config.port}/health (Formulir: ${config.formBaseUrl}/formulir)`)
+console.log(`[Server] API berjalan di http://localhost:${config.port}/health (Formulir: ${config.formBaseUrl}/formulir)`)
 
 if (!config.webOnly) {
   wa = await mulaiWhatsApp({ config, pool })

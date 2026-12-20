@@ -20,17 +20,21 @@ function buatSamplePendaftar(): PendaftarRow {
   }
 }
 
-function buatMockRepo(): { repo: DbRepo; lastSavedNomor: () => string | null } {
+function buatMockRepo(): {
+  repo: DbRepo
+  lastSaved: () => { nomor: string | null; timpa: boolean | undefined }
+} {
   let savedNomor: string | null = null
+  let savedTimpa: boolean | undefined
   const sampleRow = buatSampleRow()
   const samplePendaftar = buatSamplePendaftar()
   return {
-    lastSavedNomor: () => savedNomor,
+    lastSaved: () => ({ nomor: savedNomor, timpa: savedTimpa }),
     repo: {
       ringkasanAnggota: async () => ({
-        total: 109, aktif_di_grup: 109,
-        per_status: [{ status: 'DATA_KURANG', jumlah: 26 }, { status: 'LENGKAP', jumlah: 83 }],
-        kurang_per_kolom: { nama_lengkap: 18, tanggal_lahir: 21, alamat: 23, plat: 18, tipe_warna_unit: 23 },
+        total: 116, aktif_di_grup: 114,
+        per_status: [{ status: 'DATA_KURANG', jumlah: 10 }, { status: 'LENGKAP', jumlah: 104 }, { status: 'NON_AKTIF', jumlah: 2 }],
+        kurang_per_kolom: { nama_lengkap: 10, tanggal_lahir: 10, alamat: 10, plat: 10, tipe_warna_unit: 10 },
       }),
       daftarBelumLengkap: async () => [],
       cariAnggota: async () => [sampleRow],
@@ -38,7 +42,11 @@ function buatMockRepo(): { repo: DbRepo; lastSavedNomor: () => string | null } {
       detailAnggotaByWaId: async (_pool, waId) => (waId === '5205684944979@lid' ? { ...sampleRow, wa_id: waId, nama_lengkap: 'Hadi Ketum' } : null),
       cariNomorDariWaId: async (_pool, waId) => (waId === '5205684944979@lid' ? sampleRow.nomor : null),
       riwayatPeristiwa: async () => [],
-      simpanDataAnggota: async (_pool, nomor) => { savedNomor = nomor; return { ...sampleRow, nomor } },
+      simpanDataAnggota: async (_pool, nomor, _isian, opsi) => {
+        savedNomor = nomor
+        savedTimpa = opsi?.timpa
+        return { ...sampleRow, nomor }
+      },
       daftarPendaftar: async () => [samplePendaftar],
       setujuiPendaftar: async (_pool, nomor) => ({ ok: true, anggota: { ...sampleRow, nomor } }),
       tolakPendaftar: async () => true,
@@ -53,7 +61,8 @@ function buatCtx(isAdmin: boolean, repo: DbRepo): ToolContext {
   return {
     pool: {} as PoolDb, chatKey: '120363000@g.us', senderNomor: '+628111111111', senderNama: isAdmin ? 'Admin' : 'Budi',
     isAdmin, isGroup: true, formBaseUrl: 'https://point-karawang.netlify.app', formSecret: 'secret',
-    ingatkanDiGrup: async ({ limit }) => ({ ok: true, pesan: `Pengingat ${limit ?? 10}` }), db: repo,
+    botNumbers: new Set(['+6285880369703']),
+    ingatkanDiGrup: async ({ limit }) => ({ ok: true, pesan: `Pengingat ${limit ?? 3}` }), db: repo,
   }
 }
 
@@ -70,7 +79,7 @@ function buatMockFetch() {
       )
     }
     return new Response(
-      JSON.stringify({ choices: [{ message: { content: '<think>cek</think>Dari database, total ada 109 anggota: 83 sudah lengkap dan 26 masih kurang.' } }] }),
+      JSON.stringify({ choices: [{ message: { content: '<think>cek</think>Dari catatan sekarang, ada 114 anggota aktif: 104 sudah lengkap dan 10 masih kurang.' } }] }),
       { status: 200 },
     )
   }) as unknown as typeof fetch
@@ -86,14 +95,14 @@ test('bersihkanJawaban mengubah Markdown ke format resmi WhatsApp tanpa merusak 
   const markdown = [
     '### Daftar Member',
     '---',
-    '**Total: 26 orang** dengan _catatan khusus_ dan ~lama~ *_kombinasi_*',
+    '**Total: 10 orang** dengan _catatan khusus_ dan ~lama~ *_kombinasi_*',
     '* Cek [Formulir](https://point-karawang.netlify.app/formulir)',
     '1. Simpan plat `T 1590 BE` atau ```KODE123```',
     '> Kutipan resmi',
   ].join('\n')
   const hasil = bersihkanJawaban(markdown)
   expect(hasil).toContain('*Daftar Member*')
-  expect(hasil).toContain('*Total: 26 orang*')
+  expect(hasil).toContain('*Total: 10 orang*')
   expect(hasil).toContain('_catatan khusus_')
   expect(hasil).toContain('~lama~')
   expect(hasil).toContain('*_kombinasi_*')
@@ -105,24 +114,33 @@ test('bersihkanJawaban mengubah Markdown ke format resmi WhatsApp tanpa merusak 
   expect(hasil).not.toContain('**')
 })
 
-test('non-admin ditolak untuk ingatkan_di_grup, setujui/tolak pendaftar, dan tidak bisa mengubah data orang lain', async () => {
-  const { repo, lastSavedNomor } = buatMockRepo()
+test('non-admin ditolak untuk ingatkan_di_grup, setujui/tolak pendaftar, timpa, dan ubah data orang lain', async () => {
+  const { repo, lastSaved } = buatMockRepo()
   const ctx = buatCtx(false, repo)
   expect((JSON.parse(await jalankanTool('ingatkan_di_grup', { limit: 3 }, ctx)) as { ok: boolean }).ok).toBe(false)
   expect((JSON.parse(await jalankanTool('setujui_pendaftar', { nomor: '081299998888' }, ctx)) as { ok: boolean }).ok).toBe(false)
   expect((JSON.parse(await jalankanTool('tolak_pendaftar', { nomor: '081299998888' }, ctx)) as { ok: boolean }).ok).toBe(false)
-  await jalankanTool('simpan_data_diri', { nomor_target: '+628999999999', plat: 'T 9999 ZZ' }, ctx)
-  expect(lastSavedNomor()).toBe('+628111111111')
+  await jalankanTool('simpan_data_diri', { nomor_target: '+628999999999', plat: 'T 9999 ZZ', timpa: true }, ctx)
+  expect(lastSaved()).toEqual({ nomor: '+628111111111', timpa: false })
 })
 
-test('admin dapat menjalankan ingatkan_di_grup dan setujui/tolak pendaftar', async () => {
-  const { repo } = buatMockRepo()
+test('admin dapat mengoreksi data anggota (timpa=true), membatasi reminder max 5, dan menolak nomor bot', async () => {
+  const { repo, lastSaved } = buatMockRepo()
   const ctx = buatCtx(true, repo)
-  const ingat = JSON.parse(await jalankanTool('ingatkan_di_grup', { limit: 4 }, ctx)) as { ok: boolean; pesan: string }
-  expect(ingat).toEqual({ ok: true, pesan: 'Pengingat 4' })
-  const acc = JSON.parse(await jalankanTool('setujui_pendaftar', { nomor: '081299998888' }, ctx)) as { ok: boolean; anggota: { nomor: string } }
-  expect(acc.ok).toBe(true)
-  expect(acc.anggota.nomor).toBe('+6281299998888')
+  const ingat = JSON.parse(await jalankanTool('ingatkan_di_grup', { limit: 20 }, ctx)) as { ok: boolean; pesan: string }
+  expect(ingat).toEqual({ ok: true, pesan: 'Pengingat 5' })
+
+  const koreksi = JSON.parse(
+    await jalankanTool('simpan_data_diri', { nomor_target: '+628986268356', plat: 'T 1234 AB', timpa: true }, ctx),
+  ) as { ok: boolean; ditimpa: boolean }
+  expect(koreksi.ok).toBe(true)
+  expect(koreksi.ditimpa).toBe(true)
+  expect(lastSaved()).toEqual({ nomor: '+628986268356', timpa: true })
+
+  const tolakBot = JSON.parse(
+    await jalankanTool('simpan_data_diri', { nomor_target: '+6285880369703', plat: 'T 1234 AB', timpa: true }, ctx),
+  ) as { ok: boolean }
+  expect(tolakBot.ok).toBe(false)
 })
 
 test('jawabPesan menjalankan loop tool-calling dan membalas berdasarkan hasil tool', async () => {
@@ -134,7 +152,7 @@ test('jawabPesan menjalankan loop tool-calling dan membalas berdasarkan hasil to
     { pool: fakePool, apiKey: 'dummy', model: 'm1', fallbackModel: 'm2', formBaseUrl: 'https://point-karawang.netlify.app', formSecret: 'secret', fetchFn: fn, db: repo },
   )
   expect(getCount()).toBe(2)
-  expect(jawaban).toContain('83 sudah lengkap dan 26 masih kurang')
+  expect(jawaban).toContain('104 sudah lengkap dan 10 masih kurang')
   expect(jawaban).not.toContain('<think>')
 })
 

@@ -59,12 +59,33 @@ export const SELECT_ANGGOTA = `
   from anggota
 `
 
+function perluSsl(databaseUrl: string): boolean {
+  const rendah = databaseUrl.toLowerCase()
+  if (rendah.includes('sslmode=disable') || rendah.includes('ssl=false')) return false
+  if (rendah.includes('sslmode=require') || rendah.includes('sslmode=verify')) return true
+  try {
+    const parsed = new URL(databaseUrl)
+    const host = parsed.hostname.toLowerCase()
+    const lokal = host === 'localhost' || host === '127.0.0.1' || host === 'postgres' || !host.includes('.')
+    return !lokal
+  } catch {
+    return false
+  }
+}
+
 export function buatPool(databaseUrl: string): PoolDb {
+  const sslAktif = perluSsl(databaseUrl)
   const connectionString = databaseUrl
     .replace(/([?&])channel_binding=[^&]*&?/g, '$1')
     .replace(/([?&])sslmode=[^&]*&?/g, '$1')
     .replace(/[?&]$/, '')
-  return new Pool({ connectionString, ssl: { rejectUnauthorized: false } })
+  return new Pool({
+    connectionString,
+    ...(sslAktif ? { ssl: { rejectUnauthorized: false } } : {}),
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  })
 }
 
 export async function cekKesehatanDb(pool: PoolDb): Promise<boolean> {

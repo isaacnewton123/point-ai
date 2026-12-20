@@ -17,43 +17,30 @@ export const LABEL_KOLOM: Record<KolomWajib, string> = {
 }
 
 const BULAN: Record<string, number> = {
-  januari: 1,
-  january: 1,
-  jan: 1,
-  februari: 2,
-  february: 2,
-  feb: 2,
-  maret: 3,
-  march: 3,
-  mar: 3,
-  april: 4,
-  apr: 4,
-  mei: 5,
-  may: 5,
-  juni: 6,
-  june: 6,
-  jun: 6,
-  juli: 7,
-  july: 7,
-  jul: 7,
-  agustus: 8,
-  august: 8,
-  agu: 8,
-  aug: 8,
-  agt: 8,
-  september: 9,
-  sep: 9,
-  sept: 9,
-  oktober: 10,
-  october: 10,
-  okt: 10,
-  oct: 10,
-  november: 11,
-  nov: 11,
-  desember: 12,
-  december: 12,
-  des: 12,
-  dec: 12,
+  januari: 1, january: 1, jan: 1,
+  februari: 2, february: 2, feb: 2,
+  maret: 3, march: 3, mar: 3,
+  april: 4, apr: 4,
+  mei: 5, may: 5,
+  juni: 6, june: 6, jun: 6,
+  juli: 7, july: 7, jul: 7,
+  agustus: 8, august: 8, agu: 8, aug: 8, agt: 8,
+  september: 9, sep: 9, sept: 9,
+  oktober: 10, october: 10, okt: 10, oct: 10,
+  november: 11, nov: 11,
+  desember: 12, december: 12, des: 12, dec: 12,
+}
+
+const KATA_DUMMY = new Set([
+  'tes', 'test', 'testing', 'coba', 'dummy', 'asdf', 'qwer', 'xxx', 'none', 'null', 'undefined', 'n/a', '-',
+])
+
+function apakahTeksDummy(teks: string): boolean {
+  const rendah = teks.trim().toLowerCase()
+  if (KATA_DUMMY.has(rendah)) return true
+  const polos = rendah.replace(/[^a-z0-9]/g, '')
+  if (polos.length >= 3 && /^(.)\1+$/.test(polos)) return true
+  return false
 }
 
 export function normalisasiNomor(mentah: string): string | null {
@@ -85,8 +72,8 @@ export function normalisasiNomor(mentah: string): string | null {
 
 export function normalisasiPlat(mentah: string): string | null {
   const bersih = mentah.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (bersih.length < 3 || bersih.length > 12) return null
-  if (!/[A-Z]/.test(bersih) || !/\d/.test(bersih)) return null
+  const cocok = bersih.match(/^([A-Z]{1,2})([1-9]\d{0,3})([A-Z]{1,3})$/)
+  if (!cocok) return null
   return bersih
 }
 
@@ -132,10 +119,10 @@ function tanggalJikaWajar(tahun: number, bulan: number, tanggal: number, hari: D
 
 export function validasiKolom(kolom: KolomWajib, mentah: string, hari = new Date()): string | null {
   const teks = mentah.trim()
-  if (!teks) return null
+  if (!teks || apakahTeksDummy(teks)) return null
 
   if (kolom === 'nama_lengkap') {
-    if (teks.startsWith('@') || teks.length > 120) return null
+    if (teks.startsWith('@') || teks.length < 3 || teks.length > 120 || /\d/.test(teks)) return null
     const huruf = teks.match(/[A-Za-zÀ-ÿ]/g)
     return huruf && huruf.length >= 2 ? teks : null
   }
@@ -145,6 +132,7 @@ export function validasiKolom(kolom: KolomWajib, mentah: string, hari = new Date
   }
 
   if (kolom === 'alamat') {
+    if (teks.includes('@')) return null
     const kata = teks.split(/\s+/).filter(Boolean)
     return kata.length >= 2 && teks.length >= 8 && /[A-Za-zÀ-ÿ]/.test(teks) ? teks : null
   }
@@ -153,7 +141,7 @@ export function validasiKolom(kolom: KolomWajib, mentah: string, hari = new Date
     return normalisasiPlat(teks)
   }
 
-  const kata = teks.split(/\s+/).filter(Boolean)
+  const kata = teks.split(/[\s/]+/).filter(Boolean)
   return kata.length >= 2 && /[A-Za-zÀ-ÿ]/.test(teks) ? teks : null
 }
 

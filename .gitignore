@@ -29,6 +29,16 @@ yarn-error.log*
 .env.*
 !.env.example
 
+# excel & private data
+*.xlsx
+*.xls
+*.csv
+backups/
+
+# local agent workspace files
+.agents/
+skills-lock.json
+
 # whatsapp session
 auth/
 
