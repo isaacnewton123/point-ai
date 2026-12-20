@@ -150,7 +150,16 @@ export async function tanganiPerubahanPeserta(
   })
 }
 
-function apakahBotDipanggil(isi: IsiPesan, aktif: WASocket): { dipanggil: boolean; hapusTag: (t: string) => string } {
+function cocokTagTeks(teks: string | null, user: string): boolean {
+  if (!teks || !user) return false
+  const pola = new RegExp(`(?:^|\\s)@${user}(?!\\d)`)
+  return pola.test(teks)
+}
+
+export function apakahBotDipanggil(
+  isi: IsiPesan,
+  aktif: WASocket,
+): { dipanggil: boolean; hapusTag: (t: string) => string } {
   const botJid = bersihkanJidUser(aktif.user?.id)
   const botLid = bersihkanJidUser(aktif.user?.lid)
   const botUser = botJid?.split('@')[0] ?? ''
@@ -158,23 +167,17 @@ function apakahBotDipanggil(isi: IsiPesan, aktif: WASocket): { dipanggil: boolea
 
   const diMeta = isi.mentionedJid.some((m) => {
     const c = bersihkanJidUser(m)
-    return c === botJid || c === botLid
+    return Boolean(c && (c === botJid || c === botLid))
   })
-  const balasKeBot = Boolean(
-    isi.quotedParticipant &&
-      (bersihkanJidUser(isi.quotedParticipant) === botJid ||
-        bersihkanJidUser(isi.quotedParticipant) === botLid),
-  )
-  const diTeks = Boolean(
-    isi.teks && ((botUser && isi.teks.includes(`@${botUser}`)) || (botLidUser && isi.teks.includes(`@${botLidUser}`))),
-  )
+  const diTeks = cocokTagTeks(isi.teks, botUser) || cocokTagTeks(isi.teks, botLidUser)
+
   const hapusTag = (teks: string) => {
     let hasil = teks.trim()
     if (botUser) hasil = hasil.replaceAll(`@${botUser}`, '').trim()
     if (botLidUser) hasil = hasil.replaceAll(`@${botLidUser}`, '').trim()
     return hasil
   }
-  return { dipanggil: diMeta || balasKeBot || diTeks, hapusTag }
+  return { dipanggil: diMeta || diTeks, hapusTag }
 }
 
 async function kirimBalasanMasuk(

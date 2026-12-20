@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { WAMessage, WASocket } from '@whiskeysockets/baileys'
 import type { AppConfig } from '../src/config'
 import type { PoolDb } from '../src/db'
-import { apakahNomorBot, tanganiPesanUpsert, type HandlerDeps } from '../src/wa/handlers'
+import { apakahBotDipanggil, apakahNomorBot, tanganiPesanUpsert, type HandlerDeps } from '../src/wa/handlers'
 import { AntreanChat, PenjagaRateLimit } from '../src/wa/human'
 
 test('PenjagaRateLimit membatasi spam per chat dan global secara aman', () => {
@@ -32,11 +32,36 @@ test('apakahNomorBot mendeteksi nomor bot dari config maupun socket user', () =>
   expect(apakahNomorBot('+6281234567890', '6281234567890@s.whatsapp.net', sock, config)).toBe(false)
 })
 
-test('tanganiPesanUpsert mengabaikan pesan lama sebelum bot siap', async () => {
+test('apakahBotDipanggil hanya aktif jika benar-benar di-tag (@mention), bukan reply biasa atau panggilan teks', () => {
+  const sock = { user: { id: '6289686089691:10@s.whatsapp.net', lid: '216187866746922:10@lid' } } as unknown as WASocket
+
+  expect(
+    apakahBotDipanggil(
+      { jenis: 'teks', teks: 'halo bot point info dong', mentionedJid: [], quotedParticipant: null },
+      sock,
+    ).dipanggil,
+  ).toBe(false)
+
+  expect(
+    apakahBotDipanggil(
+      { jenis: 'teks', teks: 'iya siap', mentionedJid: [], quotedParticipant: '6289686089691@s.whatsapp.net' },
+      sock,
+    ).dipanggil,
+  ).toBe(false)
+
+  const viaMeta = apakahBotDipanggil(
+    { jenis: 'teks', teks: '@216187866746922 cek data', mentionedJid: ['216187866746922@lid'], quotedParticipant: null },
+    sock,
+  )
+  expect(viaMeta.dipanggil).toBe(true)
+  expect(viaMeta.hapusTag('@216187866746922 cek data')).toBe('cek data')
+})
+
+test('tanganiPesanUpsert mengabaikan pesan grup tanpa @mention dan pesan lama sebelum bot siap', async () => {
   let terpanggil = false
   const siapMs = 1_700_000_100_000
   const deps: HandlerDeps = {
-    aktif: { user: { id: '6289686089691@s.whatsapp.net' } } as unknown as WASocket,
+    aktif: { user: { id: '6289686089691:10@s.whatsapp.net', lid: '216187866746922:10@lid' } } as unknown as WASocket,
     state: { lidKeNomor: new Map(), grupCache: new Map() },
     config: { botNumbers: new Set(['+6289686089691']), adminNumbers: new Set(), grupJid: null } as unknown as AppConfig,
     pool: {
@@ -58,6 +83,12 @@ test('tanganiPesanUpsert mengabaikan pesan lama sebelum bot siap', async () => {
     message: { conversation: 'halo dari kemarin' },
   } as unknown as WAMessage
 
-  await tanganiPesanUpsert(deps, { messages: [pesanLama], type: 'notify' })
+  const pesanGrupTanpaTag = {
+    key: { remoteJid: '120363000@g.us', participant: '6281234567890@s.whatsapp.net', fromMe: false, id: 'grp-1' },
+    messageTimestamp: Math.floor((siapMs + 5_000) / 1000),
+    message: { conversation: 'halo bot point, cek anggota dong' },
+  } as unknown as WAMessage
+
+  await tanganiPesanUpsert(deps, { messages: [pesanLama, pesanGrupTanpaTag], type: 'notify' })
   expect(terpanggil).toBe(false)
 })
