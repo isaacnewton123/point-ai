@@ -71,6 +71,7 @@ export type ToolContext = {
   formBaseUrl: string
   formSecret: string
   botNumbers?: Set<string>
+  getBotNumbers?: () => Set<string>
   ingatkanDiGrup?: (opsi: IngatkanGrupInput) => Promise<{ ok: boolean; pesan: string }>
   db?: DbRepo
 }
@@ -156,7 +157,8 @@ async function handleSimpanDataDiri(args: Record<string, unknown>, ctx: ToolCont
         : 'Nomor WhatsApp pengirim tidak terbaca.'
     return JSON.stringify({ ok: false, alasan })
   }
-  if (ctx.botNumbers?.has(target.nomor)) {
+  const botAktif = ctx.getBotNumbers ? ctx.getBotNumbers() : ctx.botNumbers
+  if (botAktif?.has(target.nomor)) {
     return JSON.stringify({ ok: false, alasan: 'Nomor bot tidak bisa disimpan sebagai data anggota.' })
   }
   const isian: Partial<Record<KolomWajib, string>> = {}

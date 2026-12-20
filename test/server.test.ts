@@ -28,7 +28,8 @@ function buatApp() {
     pool: {} as PoolDb,
     formBaseUrl: 'https://point-karawang.netlify.app',
     formSecret: 'rahasia-super-aman',
-    botNumbers: new Set(['+6285880369703']),
+    botNumbers: new Set(['+6289686089691']),
+    getBotNumbers: () => new Set(['+6289686089691', '+6281999999999']),
     getWaStatus: () => 'connected',
     db: mockDb,
   })
@@ -66,12 +67,24 @@ test('POST /api/formulir menolak akses tanpa secret dan nomor bot', async () => 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer rahasia-super-aman' },
       body: JSON.stringify({
-        nomor: '085880369703', nama_lengkap: 'Bot Point', tanggal_lahir: '1990-01-01',
+        nomor: '089686089691', nama_lengkap: 'Bot Point', tanggal_lahir: '1990-01-01',
         alamat: 'Perum Mawar Karawang', plat: 'T 1234 AA', tipe_warna_unit: 'Brio Putih',
       }),
     }),
   )
   expect(botSubmit.status).toBe(422)
+
+  const dynamicBotSubmit = await app.handle(
+    new Request('http://localhost/api/formulir', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer rahasia-super-aman' },
+      body: JSON.stringify({
+        nomor: '081999999999', nama_lengkap: 'Bot Dinamis', tanggal_lahir: '1990-01-01',
+        alamat: 'Perum Mawar Karawang', plat: 'T 1234 AA', tipe_warna_unit: 'Brio Putih',
+      }),
+    }),
+  )
+  expect(dynamicBotSubmit.status).toBe(422)
 })
 
 test('POST /api/formulir menyimpan pendaftaran yang valid', async () => {

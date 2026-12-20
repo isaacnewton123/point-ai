@@ -12,6 +12,7 @@ const app = buatServer({
   formBaseUrl: config.formBaseUrl,
   formSecret: config.formSecret,
   botNumbers: config.botNumbers,
+  getBotNumbers: () => wa?.botNumbers() ?? config.botNumbers,
   getWaStatus: () => wa?.status() ?? (config.webOnly ? 'web_only' : 'starting'),
 })
 

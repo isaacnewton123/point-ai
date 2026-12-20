@@ -28,6 +28,7 @@ export type ServerDeps = {
   formBaseUrl: string
   formSecret?: string
   botNumbers?: Set<string>
+  getBotNumbers?: () => Set<string>
   getWaStatus?: () => string
   db?: ServerDbRepo
 }
@@ -101,7 +102,8 @@ async function tanganiPostFormulir(
     return Response.json({ ok: false, error: 'Akses ditolak.' }, { status: 401 })
   }
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  const { input, errors } = validasiPayloadFormulir(body, deps.botNumbers)
+  const botAktif = deps.getBotNumbers ? deps.getBotNumbers() : deps.botNumbers
+  const { input, errors } = validasiPayloadFormulir(body, botAktif)
   if (!input) {
     return Response.json(
       { ok: false, error: 'Periksa kembali semua isian yang wajib dilengkapi.', errors },

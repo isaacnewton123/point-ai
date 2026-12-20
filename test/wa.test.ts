@@ -23,9 +23,11 @@ test('PenjagaRateLimit membatasi spam per chat dan global secara aman', () => {
 })
 
 test('apakahNomorBot mendeteksi nomor bot dari config maupun socket user', () => {
-  const config = { botNumbers: new Set(['+6285880369703']) } as AppConfig
-  const sock = { user: { id: '6285880369703:12@s.whatsapp.net', lid: '99999@lid' } } as unknown as WASocket
-  expect(apakahNomorBot('+6285880369703', null, sock, config)).toBe(true)
+  const config = { botNumbers: new Set(['+6289686089691']) } as AppConfig
+  const sock = { user: { id: '6289686089691:12@s.whatsapp.net', lid: '99999@lid' } } as unknown as WASocket
+  const sockLain = { user: { id: '6281999999999:1@s.whatsapp.net', lid: '88888@lid' } } as unknown as WASocket
+  expect(apakahNomorBot('+6289686089691', null, sock, config)).toBe(true)
+  expect(apakahNomorBot('+6281999999999', null, sockLain, config)).toBe(true)
   expect(apakahNomorBot(null, '99999:0@lid', sock, config)).toBe(true)
   expect(apakahNomorBot('+6281234567890', '6281234567890@s.whatsapp.net', sock, config)).toBe(false)
 })
@@ -34,9 +36,9 @@ test('tanganiPesanUpsert mengabaikan pesan lama sebelum bot siap', async () => {
   let terpanggil = false
   const siapMs = 1_700_000_100_000
   const deps: HandlerDeps = {
-    aktif: { user: { id: '6285880369703@s.whatsapp.net' } } as unknown as WASocket,
+    aktif: { user: { id: '6289686089691@s.whatsapp.net' } } as unknown as WASocket,
     state: { lidKeNomor: new Map(), grupCache: new Map() },
-    config: { botNumbers: new Set(['+6285880369703']), adminNumbers: new Set(), grupJid: null } as unknown as AppConfig,
+    config: { botNumbers: new Set(['+6289686089691']), adminNumbers: new Set(), grupJid: null } as unknown as AppConfig,
     pool: {
       query: async () => {
         terpanggil = true

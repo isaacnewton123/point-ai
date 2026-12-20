@@ -61,7 +61,8 @@ function buatCtx(isAdmin: boolean, repo: DbRepo): ToolContext {
   return {
     pool: {} as PoolDb, chatKey: '120363000@g.us', senderNomor: '+628111111111', senderNama: isAdmin ? 'Admin' : 'Budi',
     isAdmin, isGroup: true, formBaseUrl: 'https://point-karawang.netlify.app', formSecret: 'secret',
-    botNumbers: new Set(['+6285880369703']),
+    botNumbers: new Set(['+6289686089691']),
+    getBotNumbers: () => new Set(['+6289686089691', '+6281999999999']),
     ingatkanDiGrup: async ({ limit }) => ({ ok: true, pesan: `Pengingat ${limit ?? 3}` }), db: repo,
   }
 }
@@ -138,9 +139,14 @@ test('admin dapat mengoreksi data anggota (timpa=true), membatasi reminder max 5
   expect(lastSaved()).toEqual({ nomor: '+628986268356', timpa: true })
 
   const tolakBot = JSON.parse(
-    await jalankanTool('simpan_data_diri', { nomor_target: '+6285880369703', plat: 'T 1234 AB', timpa: true }, ctx),
+    await jalankanTool('simpan_data_diri', { nomor_target: '+6289686089691', plat: 'T 1234 AB', timpa: true }, ctx),
   ) as { ok: boolean }
   expect(tolakBot.ok).toBe(false)
+
+  const tolakLoginDinamis = JSON.parse(
+    await jalankanTool('simpan_data_diri', { nomor_target: '+6281999999999', plat: 'T 1234 AB', timpa: true }, ctx),
+  ) as { ok: boolean }
+  expect(tolakLoginDinamis.ok).toBe(false)
 })
 
 test('jawabPesan menjalankan loop tool-calling dan membalas berdasarkan hasil tool', async () => {

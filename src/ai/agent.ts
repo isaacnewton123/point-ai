@@ -14,6 +14,7 @@ export type AiDeps = {
   formBaseUrl: string
   formSecret: string
   botNumbers?: Set<string>
+  getBotNumbers?: () => Set<string>
   chatRiwayatJam?: number
   fetchFn?: typeof fetch
   db?: DbRepo
@@ -135,7 +136,8 @@ export async function jawabPesan(input: JawabInput, deps: AiDeps): Promise<strin
     pool: deps.pool, chatKey: input.chatKey, senderNomor: input.senderNomor, senderNama: input.senderNama,
     isAdmin: input.isAdmin, isGroup: input.isGroup,
     formBaseUrl: deps.formBaseUrl, formSecret: deps.formSecret,
-    botNumbers: deps.botNumbers, ingatkanDiGrup: deps.ingatkanDiGrup, db: deps.db,
+    botNumbers: deps.botNumbers, getBotNumbers: deps.getBotNumbers,
+    ingatkanDiGrup: deps.ingatkanDiGrup, db: deps.db,
   }
   try {
     const hasil = await jalankanPutaranAi(messages, toolCtx, deps)

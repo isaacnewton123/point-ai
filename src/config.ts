@@ -5,7 +5,7 @@ import { normalisasiNomor } from './validasi'
 
 let envSudahDimuat = false
 
-const DEFAULT_BOT_NUMBERS = ['+6285880369703']
+const DEFAULT_BOT_NUMBERS = ['+6289686089691']
 
 function muatFileEnv(jalur: string): void {
   if (!existsSync(jalur)) return

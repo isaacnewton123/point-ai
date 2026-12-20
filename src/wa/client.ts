@@ -21,14 +21,15 @@ import { kirimPengingatGrup } from './pengingat'
 
 export type WaController = {
   status: () => string
+  botNumbers: () => Set<string>
   tutup: () => void
 }
 
 const MAKS_RECONNECT_BERTURUT = 6
 
-function kumpulkanNomorBot(aktif: WASocket, config: AppConfig): Set<string> {
+function kumpulkanNomorBot(aktif: WASocket | null, config: AppConfig): Set<string> {
   const hasil = new Set<string>(config.botNumbers)
-  const selfNomor = jidKeNomorLangsung(aktif.user?.id)
+  const selfNomor = jidKeNomorLangsung(aktif?.user?.id)
   if (selfNomor) hasil.add(selfNomor)
   return hasil
 }
@@ -44,10 +45,11 @@ function buatAiDeps(
     rateLimit: PenjagaRateLimit
   },
 ): AiDeps {
-  const botSet = kumpulkanNomorBot(aktif, opsi.config)
+  const ambilBot = () => kumpulkanNomorBot(aktif, opsi.config)
   return {
     ...opsi.aiDepsBase,
-    botNumbers: botSet,
+    botNumbers: ambilBot(),
+    getBotNumbers: ambilBot,
     ingatkanDiGrup: (target) =>
       kirimPengingatGrup({
         sock: aktif,
@@ -60,7 +62,7 @@ function buatAiDeps(
         grupJid: target.grupJid ?? opsi.config.grupJid,
         limit: target.limit,
         filter: target.filter,
-        kecualiNomor: botSet,
+        getKecualiNomor: ambilBot,
       }),
   }
 }
@@ -221,9 +223,8 @@ export async function mulaiWhatsApp(opsi: { config: AppConfig; pool: PoolDb }): 
   const rateLimit = new PenjagaRateLimit()
   const state: WaState = { lidKeNomor: new Map(), grupCache: new Map() }
   const aiDepsBase: AiDeps = {
-    pool: opsi.pool, apiKey: opsi.config.nvidiaApiKey, model: opsi.config.aiModel,
-    fallbackModel: opsi.config.aiFallbackModel, formBaseUrl: opsi.config.formBaseUrl,
-    formSecret: opsi.config.formSecret, botNumbers: opsi.config.botNumbers, chatRiwayatJam: opsi.config.chatRiwayatJam,
+    pool: opsi.pool, apiKey: opsi.config.nvidiaApiKey, model: opsi.config.aiModel, fallbackModel: opsi.config.aiFallbackModel,
+    formBaseUrl: opsi.config.formBaseUrl, formSecret: opsi.config.formSecret, botNumbers: opsi.config.botNumbers, chatRiwayatJam: opsi.config.chatRiwayatJam,
   }
   let sock: WASocket | null = null
   let timerReconnect: ReturnType<typeof setTimeout> | null = null
@@ -261,6 +262,7 @@ export async function mulaiWhatsApp(opsi: { config: AppConfig; pool: PoolDb }): 
   await sambung()
   return {
     status: () => statusSaatIni,
+    botNumbers: () => kumpulkanNomorBot(sock, opsi.config),
     tutup: () => {
       ditutup = true
       if (timerReconnect) clearTimeout(timerReconnect)

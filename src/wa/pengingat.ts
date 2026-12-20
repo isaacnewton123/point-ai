@@ -20,6 +20,7 @@ export type PengingatOpsi = {
   filter?: FilterPengingat
   limit?: number
   kecualiNomor?: Set<string>
+  getKecualiNomor?: () => Set<string>
 }
 
 const COOLDOWN_PENGINGAT_MS = 60 * 60 * 1000
@@ -75,8 +76,9 @@ export async function kirimPengingatGrup(opsi: PengingatOpsi): Promise<{ ok: boo
 
   const batas = Math.min(Math.max(Math.floor(opsi.limit ?? 3), 1), 5)
   const semua = await daftarBelumLengkap(opsi.pool, opsi.filter ?? 'semua')
+  const kecuali = opsi.getKecualiNomor ? opsi.getKecualiNomor() : opsi.kecualiNomor
   const kandidat = semua
-    .filter((a) => !opsi.kecualiNomor?.has(a.nomor))
+    .filter((a) => !kecuali?.has(a.nomor))
     .slice(0, batas)
 
   if (kandidat.length === 0) {
